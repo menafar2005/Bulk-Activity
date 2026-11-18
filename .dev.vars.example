@@ -1,0 +1,8 @@
+# Copy to .dev.vars for local `npm run dev`. .dev.vars is git-ignored; never commit real values.
+# In production these are Cloudflare Worker secrets (npx wrangler secret put NAME).
+DIDAR_CLIENT_ID=
+DIDAR_CLIENT_SECRET=
+DIDAR_INSTALLATION_URL=
+STORAGE_KEY=
+# Didar Open API key (Settings > Connect to other servers > Connect to Didar).
+DIDAR_API_KEY=

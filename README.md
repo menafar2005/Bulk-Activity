@@ -6,10 +6,10 @@
 
 ## آدرس‌ها
 
-- سرویس: https://didar-bulk-deal-activities.mamozayyani.workers.dev
-- Callback نصب: https://didar-bulk-deal-activities.mamozayyani.workers.dev/install/callback
-- Custom Modal: https://didar-bulk-deal-activities.mamozayyani.workers.dev/didar/launch
-- وضعیت سرویس: https://didar-bulk-deal-activities.mamozayyani.workers.dev/health
+- سرویس: https://bulk-activity.ehsan2005-ir.workers.dev
+- Callback نصب: https://bulk-activity.ehsan2005-ir.workers.dev/install/callback
+- Custom Modal: https://bulk-activity.ehsan2005-ir.workers.dev/didar/launch
+- وضعیت سرویس: https://bulk-activity.ehsan2005-ir.workers.dev/health
 
 ## اجرا و انتشار
 
@@ -29,8 +29,18 @@ npm run deploy
 - DIDAR_CLIENT_SECRET
 - DIDAR_INSTALLATION_URL
 - STORAGE_KEY: کلید قوی برای رمزنگاری داده‌های ذخیره‌شده.
+- DIDAR_API_KEY: کلید Open API دیدار (تنظیمات ← اتصال به سرورهای دیگر ← اتصال به دیدار).
 
-مقادیر واقعی کلیدها، توکن‌ها و اطلاعات ورود در این بسته قرار ندارند. برای توسعهٔ محلی، secretها را در فایل محلی .dev.vars تنظیم کنید و آن را منتشر نکنید.
+## Open API دیدار
+
+خواندن کاربران، انواع فعالیت و معاملات و ثبت فعالیت از طریق Open API دیدار انجام می‌شود، نه API پروکسی مارکت‌پلیس. اجرای اپ از دیدار (launchCode و Runtime Token) فقط برای گرفتن فهرست معاملات انتخاب‌شده و شناسهٔ کسب‌وکار استفاده می‌شود.
+
+- آدرس پایه: متغیر DIDAR_API_BASE_URL در wrangler.jsonc (پیش‌فرض https://app.didar.me).
+- کلید: secret به نام DIDAR_API_KEY. کلید در هر درخواست به‌صورت ?apikey= فرستاده می‌شود و هیچ‌جا log نمی‌شود.
+- مسیرها در OPEN_API داخل src/core.mjs تعریف شده‌اند.
+- کلید API فقط به یک کسب‌وکار تعلق دارد. اگر کسب‌وکاری که اپ را اجرا کرده با کسب‌وکار کلید یکی نباشد، اجرا با خطای TENANT_MISMATCH متوقف می‌شود.
+
+مقادیر واقعی کلیدها، توکن‌ها و اطلاعات ورود در این بسته قرار ندارند. برای توسعهٔ محلی، فایل .dev.vars.example را به .dev.vars کپی کنید، مقادیر را در آن بنویسید و آن را منتشر نکنید.
 
 ## فایل‌ها
 

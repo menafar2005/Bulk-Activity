@@ -6,7 +6,10 @@
   "compatibility_date": "2026-11-15",
   "workers_dev": true,
   "vars": {
-    "APP_KIND": "activities"
+    "APP_KIND": "activities",
+    // Base URL for Didar Open API requests. The API key itself is the
+    // DIDAR_API_KEY secret (npx wrangler secret put DIDAR_API_KEY).
+    "DIDAR_API_BASE_URL": "https://app.didar.me"
   },
   "assets": {
     "directory": "public",

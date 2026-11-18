@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {tenantFromExchangedToken,validateContext,usersList,typesList,validateInput,dealBody,activityBody,proxy} from '../src/core.mjs';
+import {tenantFromExchangedToken,validateContext,usersList,typesList,validateInput,dealBody,activityBody,openApi,OPEN_API} from '../src/core.mjs';
 const deal='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',owner='33333333-3333-4333-8333-333333333333',person='44444444-4444-4444-8444-444444444444';
 const catalog={users:[{id:owner}],types:[{id:other}]};
 test('tenant is read only from the explicit claim in a server-exchanged token',()=>{
@@ -46,9 +46,18 @@ test('activity is separate for each trusted deal, never posts Id or unrelated as
   assert.throws(()=>validateInput('activities',{title:'Call',activityTypeId:deal},catalog));
 });
 test('API errors and ambiguous mutation outcomes are distinguished without retries',async()=>{
+  const env={DIDAR_API_KEY:'KEY-TEST',DIDAR_API_BASE_URL:'https://app.didar.me'};
   let count=0;const fail=async()=>{count++;throw new Error('timeout');};
-  await assert.rejects(proxy('secret','POST','/api/v1/activities',{Activity:{}},fail),e=>e.code==='WRITE_OUTCOME_UNKNOWN');assert.equal(count,1);
-  await assert.rejects(proxy('secret','GET','/api/v1/proxy/users',undefined,fail),e=>e.code==='UPSTREAM_UNAVAILABLE');
-  await assert.rejects(proxy('secret','POST','/api/v1/activities',{},async()=>Response.json({succeeded:false},{status:500})),e=>e.code==='WRITE_OUTCOME_UNKNOWN');
-  await assert.rejects(proxy('secret','GET','/api/v1/proxy/users',undefined,async()=>Response.json({succeeded:false},{status:401})),e=>e.status===401);
+  await assert.rejects(openApi(env,OPEN_API.saveActivity,{Activity:{}},{mutation:true,fetcher:fail}),e=>e.code==='WRITE_OUTCOME_UNKNOWN');assert.equal(count,1);
+  await assert.rejects(openApi(env,OPEN_API.users,undefined,{fetcher:fail}),e=>e.code==='UPSTREAM_UNAVAILABLE');
+  await assert.rejects(openApi(env,OPEN_API.saveActivity,{},{mutation:true,fetcher:async()=>Response.json({},{status:500})}),e=>e.code==='WRITE_OUTCOME_UNKNOWN');
+  await assert.rejects(openApi(env,OPEN_API.users,undefined,{fetcher:async()=>Response.json({},{status:401})}),e=>e.code==='API_KEY_REJECTED');
+  await assert.rejects(openApi({},OPEN_API.users),e=>e.code==='API_NOT_CONFIGURED');
+  await assert.rejects(openApi({...env,DIDAR_API_BASE_URL:'http://app.didar.me'},OPEN_API.users),e=>e.code==='API_NOT_CONFIGURED');
+});
+test('Open API requests are POSTs to the configured base URL with the apikey query parameter',async()=>{
+  let seen;const env={DIDAR_API_KEY:'KEY-TEST',DIDAR_API_BASE_URL:'https://app.didar.me'};
+  const out=await openApi(env,OPEN_API.dealDetail,{Id:'x'},{fetcher:async(url,init)=>{seen={url:String(url),init};return Response.json({Response:{Id:'x'}});}});
+  assert.deepEqual(out,{Id:'x'});assert.equal(seen.url,'https://app.didar.me/api/deal/getdealdetail?apikey=KEY-TEST');
+  assert.equal(seen.init.method,'POST');assert.equal(seen.init.body,'{"Id":"x"}');
 });

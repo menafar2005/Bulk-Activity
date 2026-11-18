@@ -12,20 +12,22 @@ const testScript=bundle.outputFiles[0].text;
 // retains the current date; tests exercise the supported baseline runtime.
 const mock=`const ids=${JSON.stringify(ids)},owner=${JSON.stringify(owner)},type=${JSON.stringify(type)},biz=${JSON.stringify(biz)},person=${JSON.stringify(person)};
 let writes=[],codes=new Set();export default {async fetch(request){const url=new URL(request.url),p=url.pathname;
- const ok=r=>Response.json({succeeded:true,data:{Response:r}});
+ const ok=r=>Response.json({Response:r});
  if(p==='/metrics')return Response.json(writes);
- if(p==='/api/v1/runtime/token'){const b=await request.json();if(codes.has(b.launchCode))return Response.json({succeeded:false},{status:409});codes.add(b.launchCode);const accessToken=b.launchCode.includes('tenant-claim')?'header.'+btoa(JSON.stringify({biz_domain_id:biz})).replace(/=/g,'')+'.signature':b.launchCode.includes('ambiguous')?'ambiguous-token':'RUNTIME-SECRET-NEVER-EXPOSE';return Response.json({succeeded:true,data:{accessToken,expiresInSeconds:300,context:{target:'extension',entityType:'deal',location:1,entityIds:ids}}});}
+ if(url.hostname==='marketplace.didar.me'&&p==='/api/v1/runtime/token'){const b=await request.json();if(codes.has(b.launchCode))return Response.json({succeeded:false},{status:409});codes.add(b.launchCode);const claim=t=>'header.'+btoa(JSON.stringify({biz_domain_id:t})).replace(/=/g,'')+'.signature';const accessToken=b.launchCode.includes('tenant-claim')?claim(biz):b.launchCode.includes('other-tenant')?claim(owner):'RUNTIME-SECRET-NEVER-EXPOSE';return Response.json({succeeded:true,data:{accessToken,expiresInSeconds:300,context:{target:'extension',entityType:'deal',location:1,entityIds:ids}}});}
  if(p==='/api/MarketplaceInstall/CompleteInstallation')return Response.json({Response:{Succeeded:true,Data:{BizDomainId:biz,ApiKey:'INSTALL-KEY-SECRET',InstallationId:1,Scopes:[],InstalledAt:'2026-11-15T00:00:00Z'}}});
- if(p==='/api/v1/proxy/users')return ok([{Id:owner,UserId:owner,DisplayName:'Test User'}]);
- if(p==='/api/v1/proxy/activity-types')return ok([{Id:type,Title:'Call',ShowInAddTask:true}]);
- if(p==='/api/v1/proxy/biz-domain/info'){if(request.headers.get('authorization').includes('header.'))return new Response('upstream unavailable',{status:502});return ok({Id:biz,Title:'Test Business'});}
- if(p==='/api/search/search')return Response.json({Response:{List:[{Id:person,_tp:'contact',BizdomainId:biz,FirstName:'Person',IsDeleted:false},{Id:owner,_tp:'contact',BizdomainId:owner,FirstName:'Wrong tenant'}]}});
- if(p.startsWith('/api/v1/deals/')&&request.method==='GET')return ok({Id:p.split('/').at(-1),Title:'Test Deal',PersonId:person,OwnerId:owner,Price:123,Items:[{Id:type,Quantity:9}]});
- if(request.method==='POST'&&p==='/api/v1/activities'){const b=await request.json();writes.push(b);if(request.headers.get('authorization').includes('ambiguous'))return Response.json({succeeded:false},{status:500});return ok({Id:crypto.randomUUID()});}
- if(request.method==='PUT'&&p.startsWith('/api/v1/deals/')){const b=await request.json();writes.push(b);return ok(b.Deal);}
+ // Didar Open API: POST only, authenticated with ?apikey=.
+ if(url.hostname!=='app.didar.me'||request.method!=='POST')return new Response('Unmocked '+request.method+' '+url.hostname+p,{status:500});
+ if(url.searchParams.get('apikey')!=='API-KEY-TEST')return Response.json({},{status:401});
+ if(p==='/api/User/List')return ok([{Id:owner,UserId:owner,DisplayName:'Test User'}]);
+ if(p==='/api/activity/GetActivityType')return ok([{Id:type,Title:'Call',ShowInAddTask:true}]);
+ if(p==='/api/search/search')return ok({List:[{Id:person,_tp:'contact',BizdomainId:biz,FirstName:'Person',IsDeleted:false},{Id:owner,_tp:'contact',BizdomainId:owner,FirstName:'Wrong tenant'}]});
+ if(p==='/api/deal/getdealdetail'){const b=await request.json();return ok({Id:b.Id,BizDomainId:biz,Title:'Test Deal',PersonId:person,OwnerId:owner,Price:123,Items:[{Id:type,Quantity:9}]});}
+ if(p==='/api/activity/save'){const b=await request.json();writes.push(b);if(b.Activity.Title==='ambiguous')return Response.json({},{status:500});return ok({Id:crypto.randomUUID()});}
+ if(p==='/api/deal/save_v2'){const b=await request.json();writes.push(b);return ok(b.Deal);}
  return new Response('Unmocked '+p,{status:500});}};`;
 async function runtime(kind){
- const mf=new Miniflare(convertV4MiniflareOptions({workers:[{name:'app',modules:true,script:testScript,compatibilityDate:'2026-09-25',bindings:{APP_KIND:kind,DIDAR_CLIENT_ID:'CLIENT-TEST',DIDAR_CLIENT_SECRET:'CLIENT-SECRET-TEST',DIDAR_INSTALLATION_URL:'https://app.didar.me/developerhub/install;client_Id=test;redirect_uri=https%3A%2F%2Fapp.example%2Finstall%2Fcallback',STORAGE_KEY:'STORAGE-TEST',CONTACT_SEARCH_KEYS:JSON.stringify({[biz]:'SEARCH-KEY-TEST'})},durableObjects:{RECORDS:{className:'AppRecord',useSQLite:true}},outboundService:'mock'},{name:'mock',modules:true,script:mock,compatibilityDate:'2026-09-25'}]}));
+ const mf=new Miniflare(convertV4MiniflareOptions({workers:[{name:'app',modules:true,script:testScript,compatibilityDate:'2026-09-25',bindings:{APP_KIND:kind,DIDAR_CLIENT_ID:'CLIENT-TEST',DIDAR_CLIENT_SECRET:'CLIENT-SECRET-TEST',DIDAR_INSTALLATION_URL:'https://app.didar.me/developerhub/install;client_Id=test;redirect_uri=https%3A%2F%2Fapp.example%2Finstall%2Fcallback',STORAGE_KEY:'STORAGE-TEST',DIDAR_API_KEY:'API-KEY-TEST',DIDAR_API_BASE_URL:'https://app.didar.me'},durableObjects:{RECORDS:{className:'AppRecord',useSQLite:true}},outboundService:'mock'},{name:'mock',modules:true,script:mock,compatibilityDate:'2026-09-25'}]}));
  const worker=await mf.getWorker('app'),upstream=await mf.getWorker('mock');
  const launch=async(code='normal')=>{const r=await worker.fetch('https://app.example/didar/launch?launchCode='+code+'&didar_entity_ids=untrusted');const html=await r.text();assert.equal(r.status,200,html);assert.ok(!html.includes('RUNTIME-SECRET-NEVER-EXPOSE'));assert.ok(!html.includes('CLIENT-SECRET-TEST'));return html.match(/[0-9a-f-]{72}/)[0];};
  const api=async(sid,path,data={})=>{const r=await worker.fetch('https://app.example/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Run-Session':sid},body:JSON.stringify(data)});return {status:r.status,body:await r.json()};};
@@ -53,7 +55,7 @@ test('Workers runtime: lookup is tenant-scoped, modifications preserve product q
  }finally{await r.mf.dispose();}
 });
 test('Workers runtime: uncertain writes are never retried and installation callbacks are deduplicated',async()=>{
- const r=await runtime('activities');try{const sid=await r.launch('ambiguous');await r.api(sid,'bootstrap');await r.api(sid,'start',{title:'Call',activityTypeId:type});
+ const r=await runtime('activities');try{const sid=await r.launch('ambiguous');await r.api(sid,'bootstrap');await r.api(sid,'start',{title:'ambiguous',activityTypeId:type});
  await r.api(sid,'step');await r.api(sid,'step');await r.api(sid,'step');
  const job=await r.api(sid,'status');assert.equal(job.body.results.filter(x=>x.status==='unknown').length,2);assert.equal((await r.metrics()).length,2);
  const receipt=await r.worker.fetch('https://app.example/install/callback?code=once');assert.equal(receipt.status,200);assert.ok(!(await receipt.text()).includes('INSTALL-KEY-SECRET'));
@@ -69,7 +71,14 @@ test('Workers runtime: official install link is preserved and landing page has i
  }finally{await r.mf.dispose();}
 });
 
-test('Workers runtime: both apps bootstrap and edit contacts search work while biz info API fails',async()=>{
+test('Workers runtime: a launch from a business other than the API key owner is refused before any write',async()=>{
+ const r=await runtime('activities');try{const sid=await r.launch('other-tenant');const boot=await r.api(sid,'bootstrap');
+  assert.equal(boot.status,403);assert.equal(boot.body.code,'TENANT_MISMATCH');
+  assert.equal((await r.api(sid,'start',{title:'Call',activityTypeId:type})).status,403);assert.equal((await r.metrics()).length,0);
+ }finally{await r.mf.dispose();}
+});
+
+test('Workers runtime: both apps bootstrap through Open API and edit contacts search works',async()=>{
  for(const kind of ['edit','activities']){const r=await runtime(kind);try{
   const sid=await r.launch('tenant-claim');const boot=await r.api(sid,'bootstrap');assert.equal(boot.status,200);assert.equal(boot.body.bizDomainId,biz);assert.equal(boot.body.users.length,1);
   assert.equal(boot.body.types.length,kind==='activities'?1:0);
