@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "didar-bulk-deal-activities",
-  "account_id": "596b8968cbda6bdfd4baece77887affd",
+  "name": "bulk-activity",
+  "account_id": "d0ac471abaa993e32de886588d824a55",
   "main": "src/worker.mjs",
   "compatibility_date": "2026-11-15",
   "workers_dev": true,
